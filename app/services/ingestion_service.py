@@ -3,22 +3,21 @@ import hashlib
 
 from app.ingestion.document_processor import (
     convert_files_to_documents,
-    split_documents
+    split_documents,
 )
 from app.rag.vector_store import get_vector_store
 
 
 async def index_repository(github_client, github_url: str):
 
-    # 1. Fetch repository files from GitHub
+    # 1. Fetch repository files
     result = await github_client.fetch_repository_files(github_url)
 
     repository = result["repository"]
     repository_id = repository["full_name"].lower()
-
     files = result["files"]
 
-    # 2. Convert files into LangChain Documents
+    # 2. Convert files into documents
     documents = convert_files_to_documents(files)
 
     # 3. Add repository metadata
@@ -28,7 +27,10 @@ async def index_repository(github_client, github_url: str):
     # 4. Split documents into chunks
     chunks = split_documents(documents)
 
-    # 5. Add chunk metadata and generate unique IDs
+    if not chunks:
+        raise ValueError("No indexable code chunks found in repository.")
+
+    # 5. Generate unique IDs and metadata
     ids = []
 
     for index, chunk in enumerate(chunks):
@@ -51,16 +53,24 @@ async def index_repository(github_client, github_url: str):
     # 6. Connect to ChromaDB
     vector_store = get_vector_store()
 
-    # 7. Remove previously indexed chunks for this repository
+    # 7. Delete previous repository index
     vector_store.delete(
         where={"repository_id": repository_id}
     )
 
-    # 8. Store new chunks
-    if chunks:
+    # 8. Add documents in smaller batches
+    batch_size = 8
+
+    for start in range(0, len(chunks), batch_size):
+        end = start + batch_size
+
         vector_store.add_documents(
-            documents=chunks,
-            ids=ids
+            documents=chunks[start:end],
+            ids=ids[start:end],
+        )
+
+        print(
+            f"Indexed {min(end, len(chunks))}/{len(chunks)} chunks"
         )
 
     # 9. Return indexing summary
@@ -71,5 +81,5 @@ async def index_repository(github_client, github_url: str):
         "files_downloaded": result["files_downloaded"],
         "total_documents": len(documents),
         "total_chunks": len(chunks),
-        "status": "indexed"
+        "status": "indexed",
     }

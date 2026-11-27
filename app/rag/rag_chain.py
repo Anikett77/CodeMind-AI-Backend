@@ -87,7 +87,7 @@ def ask_repository_question(
     chunks = retrieve_relevant_chunks(
         question=question,
         repository_id=repository_id,
-        k=15
+        k=k
     )
 
     # 2. Handle empty retrieval
@@ -133,15 +133,27 @@ Code:
     })
 
     # 7. Prepare sources
+    # 7. Prepare sources
     sources = []
+    seen_sources = set()
 
     for chunk in chunks:
-        sources.append({
-            "file_path": chunk["file_path"],
-            "start_line": chunk["start_line"],
-            "end_line": chunk["end_line"]
-        })
+        source_key = (
+            chunk["file_path"],
+            chunk["start_line"],
+            chunk["end_line"]
+        )
 
+        if source_key not in seen_sources:
+            seen_sources.add(source_key)
+
+            sources.append({
+                "file_path": chunk["file_path"],
+                "start_line": chunk["start_line"],
+                "end_line": chunk["end_line"]
+            })
+
+    # 8. Return response
     return {
         "answer": response.content,
         "sources": sources
