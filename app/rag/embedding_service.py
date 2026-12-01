@@ -1,17 +1,24 @@
 
+import os
 from functools import lru_cache
-from langchain_huggingface import HuggingFaceEmbeddings
+
+from langchain_huggingface import HuggingFaceEndpointEmbeddings
 
 
 @lru_cache(maxsize=1)
 def get_embedding_model():
-    embeddings = HuggingFaceEmbeddings(
-        model_name="sentence-transformers/all-MiniLM-L6-v2",
-        model_kwargs={"device": "cpu"},
-        encode_kwargs={
-            "normalize_embeddings": True,
-            "batch_size": 8,
-        },
+
+    api_token = os.getenv("HUGGINGFACEHUB_API_TOKEN")
+
+    if not api_token:
+        raise ValueError(
+            "HUGGINGFACEHUB_API_TOKEN not found"
+        )
+
+    embeddings = HuggingFaceEndpointEmbeddings(
+        model="sentence-transformers/all-MiniLM-L6-v2",
+        task="feature-extraction",
+        huggingfacehub_api_token=api_token,
     )
 
     return embeddings
