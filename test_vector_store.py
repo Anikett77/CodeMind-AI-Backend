@@ -22,7 +22,7 @@ vector_store.add_documents(
     ids=ids
 )
 
-print("Documents stored successfully!")
+print("Documents stored successfuly!")
 
 results = vector_store.similarity_search(
     "Where is user authentication implemented?",
