@@ -1,13 +1,16 @@
 import os
 from contextlib import asynccontextmanager
 
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, HttpUrl, Field
 
 from app.ingestion.github_client import GitHubClient
 from app.rag.rag_chain import ask_repository_question
-from fastapi.middleware.cors import CORSMiddleware
 from app.services.ingestion_service import index_repository
+
+load_dotenv()
 
 
 
@@ -27,17 +30,22 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-# CORS Configuration
-
+# CORS: JSON POST from the Vercel frontend is a non-simple request.
+# allow_credentials=True cannot be combined with "*"; the UI does not send cookies.
+FRONTEND_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv(
+        "FRONTEND_ORIGINS",
+        "http://localhost:3000,http://127.0.0.1:3000,https://codemind-ai-umber.vercel.app",
+    ).split(",")
+    if origin.strip()
+]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "https://codemind-ai-umber.vercel.app",
-    ],
-    allow_credentials=True,
+    allow_origins=FRONTEND_ORIGINS or ["*"],
+    allow_origin_regex=r"https://.*\.vercel\.app",
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )

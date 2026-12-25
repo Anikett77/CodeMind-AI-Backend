@@ -1,24 +1,11 @@
-
 import os
 from functools import lru_cache
-
-from langchain_huggingface import HuggingFaceEndpointEmbeddings
+from langchain_google_genai import GoogleGenerativeAIEmbeddings
 
 
 @lru_cache(maxsize=1)
 def get_embedding_model():
-
-    api_token = os.getenv("HUGGINGFACEHUB_API_TOKEN")
-
-    if not api_token:
-        raise ValueError(
-            "HUGGINGFACEHUB_API_TOKEN not found"
-        )
-
-    embeddings = HuggingFaceEndpointEmbeddings(
-        model="sentence-transformers/all-MiniLM-L6-v2",
-        task="feature-extraction",
-        huggingfacehub_api_token=api_token,
+    return GoogleGenerativeAIEmbeddings(
+        model="models/gemini-embedding-001",
+        google_api_key=os.getenv("GOOGLE_API_KEY"),
     )
-
-    return embeddings
