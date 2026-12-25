@@ -1,4 +1,5 @@
-
+import asyncio
+import re
 import hashlib
 
 from app.ingestion.document_processor import (
@@ -6,6 +7,25 @@ from app.ingestion.document_processor import (
     split_documents,
 )
 from app.rag.vector_store import get_vector_store
+
+async def add_with_retry(vector_store, docs, ids, max_retries=5):
+    for _ in range(max_retries):
+        try:
+            # run the blocking call in a thread so the server stays responsive
+            await asyncio.to_thread(
+                vector_store.add_documents, documents=docs, ids=ids
+            )
+            return
+        except Exception as error:
+            message = str(error)
+            if "429" in message or "RESOURCE_EXHAUSTED" in message:
+                match = re.search(r"retry in (\d+)", message)
+                wait = int(match.group(1)) + 2 if match else 60
+                print(f"Rate limited, waiting {wait}s...")
+                await asyncio.sleep(wait)
+            else:
+                raise
+    raise RuntimeError("Gemini rate limit: gave up after several retries")
 
 
 async def index_repository(github_client, github_url: str):
@@ -53,25 +73,27 @@ async def index_repository(github_client, github_url: str):
     # 6. Connect to ChromaDB
     vector_store = get_vector_store()
 
-    # 7. Delete previous repository index
-    vector_store.delete(
-        where={"repository_id": repository_id}
+        # 7. Delete previous repository index
+    await asyncio.to_thread(
+        vector_store.delete, where={"repository_id": repository_id}
     )
 
-    # 8. Add documents in smaller batches
-    batch_size = 8
+    # 8. Add documents in throttled batches (Gemini free tier: 100 req/min)
+    batch_size = 40
 
     for start in range(0, len(chunks), batch_size):
         end = start + batch_size
 
-        vector_store.add_documents(
-            documents=chunks[start:end],
-            ids=ids[start:end],
+        await add_with_retry(
+            vector_store,
+            chunks[start:end],
+            ids[start:end],
         )
 
-        print(
-            f"Indexed {min(end, len(chunks))}/{len(chunks)} chunks"
-        )
+        print(f"Indexed {min(end, len(chunks))}/{len(chunks)} chunks")
+
+        if end < len(chunks):
+            await asyncio.sleep(30)  # stays under ~100 requests/minute
 
     # 9. Return indexing summary
     return {
